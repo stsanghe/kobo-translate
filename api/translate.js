@@ -5,15 +5,16 @@ module.exports = async function handler(req, res) {
 
   try {
     const { text, apiKey, model, mode } = req.body || {};
+    const finalApiKey = (apiKey || process.env.GEMINI_API_KEY || '').trim();
 
-    if (!apiKey) {
-      return res.status(400).json({ error: '請先喺右上角設定輸入 Gemini API Key' });
+    if (!finalApiKey) {
+      return res.status(400).json({ error: '未設定 Gemini API Key' });
     }
     if (!text) {
       return res.status(400).json({ error: '未收到需要翻譯嘅文字' });
     }
 
-    const selectedModel = (model || 'gemini-4-hydrogen').trim();
+    const selectedModel = (model || 'gemini-2.5-flash').trim();
 
     const prompt =
       mode === 'pure'
@@ -38,7 +39,7 @@ ${text}`;
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey.trim()
+        'x-goog-api-key': finalApiKey
       },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }]
