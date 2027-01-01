@@ -66,7 +66,7 @@
       padding: 12px;
       margin-bottom: 14px;
     }
-    input, select {
+    input {
       width: 100%;
       box-sizing: border-box;
       font-size: 18px;
@@ -83,10 +83,8 @@
   </div>
 
   <div id="settings">
-    <label>Gemini API Key（只會儲存在你部 Kobo）：</label>
-    <input type="password" id="apiKeyInput" placeholder="貼上 AIza 開頭嘅 Key" />
-    <label>模型名稱（建議用 gemini-4-hydrogen）：</label>
-    <input type="text" id="modelInput" value="gemini-4-hydrogen" />
+    <label>模型名稱（預設 gemini-2.5-flash）：</label>
+    <input type="text" id="modelInput" value="gemini-2.5-flash" />
     <button onclick="saveSettings()">儲存並重新翻譯</button>
   </div>
 
@@ -113,9 +111,7 @@
     }
 
     function saveSettings() {
-      var key = document.getElementById('apiKeyInput').value.trim();
-      var model = document.getElementById('modelInput').value.trim() || 'gemini-4-hydrogen';
-      localStorage.setItem('kobo_gemini_key', key);
+      var model = document.getElementById('modelInput').value.trim() || 'gemini-2.5-flash';
       localStorage.setItem('kobo_gemini_model', model);
       document.getElementById('settings').style.display = 'none';
       runTranslate();
@@ -130,15 +126,8 @@
     }
 
     function runTranslate() {
-      var apiKey = localStorage.getItem('kobo_gemini_key') || '';
-      var model = localStorage.getItem('kobo_gemini_model') || 'gemini-4-hydrogen';
+      var model = localStorage.getItem('kobo_gemini_model') || 'gemini-2.5-flash';
       var resultBox = document.getElementById('resultBox');
-
-      if (!apiKey) {
-        resultBox.innerText = '請先撳右上角「設定」輸入你嘅 Gemini API Key。';
-        document.getElementById('settings').style.display = 'block';
-        return;
-      }
 
       if (!currentText) {
         resultBox.innerText = '已就緒！你可以喺 Kobo 書本內反白英文並撳 Gemini 翻譯。';
@@ -166,15 +155,13 @@
       };
       xhr.send(JSON.stringify({
         text: currentText,
-        apiKey: apiKey,
         model: model,
         mode: currentMode
       }));
     }
 
     window.onload = function () {
-      document.getElementById('apiKeyInput').value = localStorage.getItem('kobo_gemini_key') || '';
-      document.getElementById('modelInput').value = localStorage.getItem('kobo_gemini_model') || 'gemini-4-hydrogen';
+      document.getElementById('modelInput').value = localStorage.getItem('kobo_gemini_model') || 'gemini-2.5-flash';
       document.getElementById('origBox').innerText = currentText || '（未選取文字）';
       document.getElementById('btnDetail').className = currentMode === 'detail' ? 'active' : '';
       document.getElementById('btnPure').className = currentMode === 'pure' ? 'active' : '';
