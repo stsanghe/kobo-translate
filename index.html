@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kobo Gemini 翻譯</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif;
+      background: #ffffff;
+      color: #000000;
+      margin: 0;
+      padding: 16px;
+      line-height: 1.65;
+      font-size: 20px;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid #000;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+    }
+    .title {
+      font-weight: bold;
+      font-size: 22px;
+    }
+    button {
+      background: #ffffff;
+      color: #000000;
+      border: 2px solid #000000;
+      padding: 6px 12px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button.active {
+      background: #000000;
+      color: #ffffff;
+    }
+    .controls {
+      margin-bottom: 14px;
+    }
+    .controls button {
+      margin-right: 8px;
+      margin-bottom: 6px;
+    }
+    .box {
+      border: 1px solid #000;
+      padding: 12px;
+      margin-bottom: 14px;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+    .orig {
+      font-size: 17px;
+      background: #f4f4f4;
+    }
+    .result {
+      font-size: 21px;
+    }
+    #settings {
+      display: none;
+      border: 2px solid #000;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    input, select {
+      width: 100%;
+      box-sizing: border-box;
+      font-size: 18px;
+      padding: 8px;
+      margin: 6px 0 12px 0;
+      border: 2px solid #000;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="title">Gemini 翻譯</div>
+    <button onclick="toggleSettings()">設定</button>
+  </div>
+
+  <div id="settings">
+    <label>Gemini API Key（只會儲存在你部 Kobo）：</label>
+    <input type="password" id="apiKeyInput" placeholder="貼上 AIza 開頭嘅 Key" />
+    <label>模型名稱（建議用 gemini-4-hydrogen）：</label>
+    <input type="text" id="modelInput" value="gemini-4-hydrogen" />
+    <button onclick="saveSettings()">儲存並重新翻譯</button>
+  </div>
+
+  <div class="controls">
+    <button id="btnDetail" class="active" onclick="setMode('detail')">翻譯＋單字俚語</button>
+    <button id="btnPure" onclick="setMode('pure')">純翻譯</button>
+  </div>
+
+  <div id="origBox" class="box orig"></div>
+  <div id="resultBox" class="box result">載入中...</div>
+
+  <script>
+    function getParam(name) {
+      var match = new RegExp('[?&]' + name + '=([^&]*)').exec(window.location.search);
+      return match ? decodeURIComponent(match[1].replace(/\+/g, ' ')) : '';
+    }
+
+    var currentText = getParam('text');
+    var currentMode = localStorage.getItem('kobo_mode') || 'detail';
+
+    function toggleSettings() {
+      var el = document.getElementById('settings');
+      el.style.display = el.style.display === 'block' ? 'none' : 'block';
+    }
+
+    function saveSettings() {
+      var key = document.getElementById('apiKeyInput').value.trim();
+      var model = document.getElementById('modelInput').value.trim() || 'gemini-4-hydrogen';
+      localStorage.setItem('kobo_gemini_key', key);
+      localStorage.setItem('kobo_gemini_model', model);
+      document.getElementById('settings').style.display = 'none';
+      runTranslate();
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      localStorage.setItem('kobo_mode', mode);
+      document.getElementById('btnDetail').className = mode === 'detail' ? 'active' : '';
+      document.getElementById('btnPure').className = mode === 'pure' ? 'active' : '';
+      runTranslate();
+    }
+
+    function runTranslate() {
+      var apiKey = localStorage.getItem('kobo_gemini_key') || '';
+      var model = localStorage.getItem('kobo_gemini_model') || 'gemini-4-hydrogen';
+      var resultBox = document.getElementById('resultBox');
+
+      if (!apiKey) {
+        resultBox.innerText = '請先撳右上角「設定」輸入你嘅 Gemini API Key。';
+        document.getElementById('settings').style.display = 'block';
+        return;
+      }
+
+      if (!currentText) {
+        resultBox.innerText = '已就緒！你可以喺 Kobo 書本內反白英文並撳 Gemini 翻譯。';
+        return;
+      }
+
+      resultBox.innerText = '翻譯中，請稍候...';
+
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/translate', true);
+      xhr.setRequestHeader('Content-Type', 'application/json');
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState === 4) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            if (xhr.status === 200 && data.result) {
+              resultBox.innerText = data.result;
+            } else {
+              resultBox.innerText = '錯誤：' + (data.error || '未知錯誤');
+            }
+          } catch (e) {
+            resultBox.innerText = '解析回應失敗，請檢查網絡連線。';
+          }
+        }
+      };
+      xhr.send(JSON.stringify({
+        text: currentText,
+        apiKey: apiKey,
+        model: model,
+        mode: currentMode
+      }));
+    }
+
+    window.onload = function () {
+      document.getElementById('apiKeyInput').value = localStorage.getItem('kobo_gemini_key') || '';
+      document.getElementById('modelInput').value = localStorage.getItem('kobo_gemini_model') || 'gemini-4-hydrogen';
+      document.getElementById('origBox').innerText = currentText || '（未選取文字）';
+      document.getElementById('btnDetail').className = currentMode === 'detail' ? 'active' : '';
+      document.getElementById('btnPure').className = currentMode === 'pure' ? 'active' : '';
+      runTranslate();
+    };
+  </script>
+</body>
+</html>
