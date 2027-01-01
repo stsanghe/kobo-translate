@@ -1,69 +1,57 @@
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  const { text, mode, model } = req.body || {};
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  if (!apiKey) {
+    return res.status(500).json({ error: '伺服器未設定 Gemini API Key' });
+  }
+  if (!text) {
+    return res.status(400).json({ error: '缺少要翻譯嘅文字' });
+  }
+
+  const useModel = (model || 'gemini-3.5-flash-lite').trim();
+
+  const prompt =
+    mode === 'pure'
+      ? `請將以下內容翻譯成自然流暢嘅繁體中文白話，只輸出翻譯結果，唔好加多餘說明：\n\n${text}`
+      : `你係一位為香港讀者服務嘅翻譯助手。請用繁體中文白話處理以下內容，並用簡潔易讀格式回覆（唔好用複雜 Markdown 表格）：\n1. 【翻譯】：自然流暢嘅繁體中文白話翻譯。\n2. 【單字／俚語解釋】：列出重點單字、片語或俚語（如有），解釋意思同用法；如果只係普通字句就簡短補充重點詞彙。\n\n原文：\n${text}`;
+
+  const generationConfig = {
+    temperature: 0.3,
+    maxOutputTokens: 2048
+  };
+
+  if (useModel.startsWith('gemini-4')) {
+    generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
   }
 
   try {
-    const { text, apiKey, model, mode } = req.body || {};
-    const finalApiKey = (apiKey || process.env.GEMINI_API_KEY || '').trim();
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(useModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-    if (!finalApiKey) {
-      return res.status(400).json({ error: '未設定 Gemini API Key' });
-    }
-    if (!text) {
-      return res.status(400).json({ error: '未收到需要翻譯嘅文字' });
-    }
-
-    const selectedModel = (model || 'gemini-2.5-flash').trim();
-
-    const prompt =
-      mode === 'pure'
-        ? `你是一位精通英文與繁體中文的翻譯專家。請將以下英文翻譯成自然流暢的「繁體中文白話」，只輸出翻譯結果，不要加任何開場白或額外說明：\n\n${text}`
-        : `你是一位精通英文與繁體中文的閱讀助手。請處理以下英文內容，使用自然流暢的「繁體中文白話」回覆，格式嚴格如下：
-
-【白話翻譯】
-（寫出自然流暢、符合語境的繁體中文翻譯）
-
-【單字與俚語解析】
-- 挑出句子中較難的單字、片語或俚語（若全是極簡單字詞則簡短補充語氣重點）
-- 每個項目用「英文：簡潔繁體中文解釋與在此句的用法」格式條列
-
-英文內容：
-${text}`;
-
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      selectedModel
-    )}:generateContent`;
-
-    const response = await fetch(endpoint, {
+    const response = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': finalApiKey
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }]
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig
       })
     });
 
     const data = await response.json();
 
     if (!response.ok) {
-      const msg = (data && data.error && data.error.message) || 'API 呼叫失敗';
-      return res.status(response.status).json({ error: msg });
+      return res.status(response.status).json({
+        error: data?.error?.message || `Gemini API 錯誤 (${response.status})`
+      });
     }
 
-    const result =
-      data &&
-      data.candidates &&
-      data.candidates[0] &&
-      data.candidates[0].content &&
-      data.candidates[0].content.parts &&
-      data.candidates[0].content.parts[0] &&
-      data.candidates[0].content.parts[0].text;
-
-    return res.status(200).json({ result: result || '未收到翻譯結果' });
+    const result = data?.candidates?.[0]?.content?.parts?.[0]?.text || '無翻譯結果';
+    return res.status(200).json({ result });
   } catch (err) {
-    return res.status(500).json({ error: '伺服器錯誤：' + err.message });
+    return res.status(500).json({ error: err.message || '伺服器連線失敗' });
   }
-};
+}
